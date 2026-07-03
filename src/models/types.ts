@@ -76,4 +76,11 @@ export interface RouteContext {
   /** Set when the request includes images so the router requires vision. */
   needsVision?: boolean;
   needsTools?: boolean;
+  /**
+   * Selection preference among capable candidates. Defaults by role
+   * (cheap/extractor → "cost", planner/actor/vision → "quality").
+   */
+  prefer?: "cost" | "quality";
+  /** Drop candidates whose qualityHint is below this floor. */
+  qualityFloor?: number;
 }

@@ -6,3 +6,4 @@ dist/
 anything-agent.config.json
 .DS_Store
 coverage/
+.aa-profiles/

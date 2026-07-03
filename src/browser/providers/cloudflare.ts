@@ -1,5 +1,6 @@
 import { chromium } from "playwright";
-import type { BrowserProvider, BrowserSession } from "../types.js";
+import { existsSync } from "node:fs";
+import type { BrowserProvider, BrowserSession, CreateSessionOptions } from "../types.js";
 import type { Config } from "../../config/schema.js";
 import { AgentError } from "../../util/errors.js";
 import { logger } from "../../util/logger.js";
@@ -28,7 +29,7 @@ export class CloudflareBrowserProvider implements BrowserProvider {
   readonly kind = "cloudflare";
   private browser?: Awaited<ReturnType<typeof chromium.connectOverCDP>>;
 
-  async createSession(config: Config): Promise<BrowserSession> {
+  async createSession(config: Config, opts?: CreateSessionOptions): Promise<BrowserSession> {
     const wsEnv = config.browser.cdpEndpointEnv ?? "CLOUDFLARE_BROWSER_WS";
     const endpoint = process.env[wsEnv];
     if (!endpoint) {
@@ -48,16 +49,18 @@ export class CloudflareBrowserProvider implements BrowserProvider {
       }
     }
     const profile = getStealthProfile(config.browser.stealthProfile);
+    const restore = opts?.storageStatePath && existsSync(opts.storageStatePath) ? opts.storageStatePath : undefined;
     const context = await this.browser.newContext({
       viewport: config.browser.viewport,
       userAgent: profile.userAgent ?? config.policy.userAgent,
+      ...(restore ? { storageState: restore } : {}),
       ...profile.contextOptions,
     });
     context.setDefaultTimeout(config.browser.defaultTimeoutMs);
     context.setDefaultNavigationTimeout(config.browser.navigationTimeoutMs);
     for (const script of profile.initScripts) await context.addInitScript(script);
     const page = await context.newPage();
-    return new PlaywrightSession(`cf-${++counter}`, context, page);
+    return new PlaywrightSession(`cf-${++counter}`, context, page, opts?.profile);
   }
 
   async shutdown(): Promise<void> {

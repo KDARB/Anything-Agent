@@ -17,6 +17,7 @@ export type ErrorCode =
   | "secret_not_found"
   | "model_error"
   | "agent_step_limit"
+  | "budget_exhausted"
   | "timeout"
   | "not_implemented"
   | "bad_request";

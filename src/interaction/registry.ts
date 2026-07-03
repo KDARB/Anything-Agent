@@ -34,10 +34,27 @@ export class InteractionRegistry {
 
     const strategy = this.get(strategyName);
     const state = await req.session.state();
-    const screenshot = strategy.needsModel && strategyName === "vision" ? await req.session.screenshot().catch(() => undefined) : undefined;
-    const resolved = await strategy.resolve({ state, target: req.target, router: req.router, screenshot });
+    const firstScreenshot = strategy.needsModel && strategyName === "vision" ? await req.session.screenshot().catch(() => undefined) : undefined;
+    let resolved = await strategy.resolve({ state, target: req.target, router: req.router, screenshot: firstScreenshot });
+    const tried = [strategyName];
+
+    // Confidence escalation: if a model-free strategy is unsure (no ref, or low
+    // confidence), fall through to the model-grounded "vision" strategy — which
+    // can use a screenshot. Cheap-first, accurate-when-needed.
+    const CONFIDENCE_FLOOR = 0.5;
+    const shouldEscalate = (!resolved.ref || resolved.confidence < CONFIDENCE_FLOOR) && !!req.router && strategyName !== "vision" && this.strategies.has("vision");
+    if (shouldEscalate) {
+      tried.push("vision");
+      const vision = this.get("vision");
+      const screenshot = await req.session.screenshot().catch(() => undefined);
+      const viaVision = await vision.resolve({ state, target: req.target, router: req.router, screenshot });
+      if (viaVision.ref && viaVision.confidence >= resolved.confidence) {
+        resolved = viaVision;
+      }
+    }
+
     if (!resolved.ref) {
-      return { ok: false, detail: `could not resolve target "${req.target}" (${resolved.rationale ?? "no match"})` };
+      return { ok: false, detail: `could not resolve target "${req.target}" (${resolved.rationale ?? "no match"}; tried ${tried.join("→")})` };
     }
 
     let result: ActResult;

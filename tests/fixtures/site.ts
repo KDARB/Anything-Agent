@@ -41,6 +41,20 @@ const PAGES: Record<string, string> = {
   "/robots.txt": `User-agent: *\nDisallow: /private\n`,
 
   "/private": `<!doctype html><html><head><title>Private</title></head><body>secret</body></html>`,
+
+  // Page whose text embeds a mock directive so the deterministic mock model
+  // returns known structured data from the llm extraction strategy.
+  "/data": `<!doctype html><html><head><title>Data</title></head><body>
+    <article><h1>Product</h1>
+    <p>Widget details below.</p>
+    <p>[[mock:call extracted_data {"title":"Widget","price":42}]]</p>
+    </article></body></html>`,
+
+  // reCAPTCHA v2 widget for challenge-detection tests (no live challenge).
+  "/captcha": `<!doctype html><html><head><title>Verify</title></head><body>
+    <h1>Please verify you are human</h1>
+    <div class="g-recaptcha" data-sitekey="6LtestSITEKEY_abc123"></div>
+    </body></html>`,
 };
 
 export interface FixtureSite {

@@ -26,10 +26,11 @@ export class SolverRegistry {
 
   async solve(session: BrowserSession, challengeType?: string): Promise<SolveResult> {
     const chain = this.order.map((k) => this.available.get(k)).filter((s): s is CaptchaSolver => !!s);
+    const challenge = await session.challengeInfo().catch(() => undefined);
     let last: SolveResult = { solved: false, provider: "none", detail: "no solver configured" };
     for (const solver of chain) {
       try {
-        last = await solver.solve({ session, challengeType, timeoutMs: this.timeoutMs });
+        last = await solver.solve({ session, challengeType: challengeType ?? challenge?.type, challenge, timeoutMs: this.timeoutMs });
         if (last.solved) return last;
       } catch (e) {
         logger.warn("solver failed, trying next", { provider: solver.kind, error: (e as Error).message });

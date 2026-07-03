@@ -68,13 +68,44 @@ model — great for wiring, tests, and demos without keys.
 |---|---|
 | `capabilities` | Introspect models, routes, strategies, providers, policy, limits |
 | `agent_run` | High-level: accomplish a natural-language goal autonomously |
-| `browser_navigate` | Open a URL (policy-checked); returns page state |
+| `browser_navigate` | Open a URL (policy-checked); returns page state. Accepts a `profile` to restore a saved authenticated session |
 | `browser_observe` | Current url/title/elements + challenge detection |
-| `browser_extract` | Extract content/data via a chosen scraping strategy |
-| `browser_act` | click / type / select / scroll (ref or NL target); secret autofill |
+| `browser_extract` | Extract content/data via a chosen scraping strategy (LLM strategy uses guaranteed structured output) |
+| `browser_act` | click / type / select / scroll (ref or NL target); DOM→vision confidence escalation; secret autofill |
 | `browser_screenshot` | PNG screenshot (base64) |
-| `browser_solve_captcha` | Run the solver chain (human-in-the-loop by default) |
+| `browser_solve_captcha` | Run the solver chain (human-in-the-loop by default; external adapter uses detected type + sitekey) |
+| `session_save_profile` | Persist cookies/localStorage to a named profile (log in once, reuse — avoids repeat captchas) |
 | `session_list` / `session_close` | Manage live browser sessions |
+
+`agent_run` returns a full step **transcript** and a **runId**, and streams
+per-step **progress notifications** to clients that request them.
+
+## Intelligence & reliability
+
+The agent is deliberative, not just reactive:
+
+- **Structured outputs** — extraction and element-grounding use provider-native
+  forced tool calls, so results are validated JSON, not regex-parsed prose.
+- **Confidence escalation** — cheap deterministic DOM matching first; auto-falls
+  back to model/vision grounding when unsure.
+- **Stuck-detection & re-planning** — page "signatures" detect no-progress loops
+  and inject a re-plan nudge instead of burning steps.
+- **Up-front planning** — a cheap planner pass produces an ordered strategy the
+  actor executes against (and that shows up in the trace).
+- **Cost/quality-aware routing** — candidates ordered by cost or quality per
+  role, with retry+backoff before falling back to another model.
+- **Budgets** — steps, wall-clock, sub-agent count, **and tokens** are all
+  capped per run (shared across the sub-agent tree).
+- **Sub-agent synthesis** & **memory compaction** keep long runs coherent.
+
+### Login & captcha on production sites
+
+For authorized review of your own platforms (see [`CLAUDE.md`](CLAUDE.md)):
+persist an authenticated session once with `session_save_profile`, then reuse it
+via `profile` — warmed sessions rarely re-trigger captchas. When a challenge does
+appear, the solver chain runs (human-in-the-loop by default; wire the `external`
+adapter to a service you're authorized to use — it extracts the widget sitekey
+and injects the token for the detected challenge type).
 
 ## Configuration (sketch)
 

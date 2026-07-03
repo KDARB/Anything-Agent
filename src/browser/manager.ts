@@ -4,6 +4,8 @@ import { PlaywrightProvider } from "./providers/playwright.js";
 import { CloudflareBrowserProvider } from "./providers/cloudflare.js";
 import { AgentError } from "../util/errors.js";
 import { logger } from "../util/logger.js";
+import { mkdirSync } from "node:fs";
+import { resolve, join } from "node:path";
 
 /**
  * Owns the active browser provider and the pool of live sessions. Enforces the
@@ -27,15 +29,33 @@ export class BrowserManager {
     this.providers.set(p.kind, p);
   }
 
-  async createSession(): Promise<BrowserSession> {
+  private profilePath(profile: string): string {
+    const dir = resolve(process.cwd(), this.config.browser.profileDir);
+    mkdirSync(dir, { recursive: true });
+    return join(dir, `${profile.replace(/[^\w.-]/g, "_")}.json`);
+  }
+
+  async createSession(profile?: string): Promise<BrowserSession> {
     this.reapIdle();
     if (this.sessions.size >= this.config.browser.maxSessions) {
       throw new AgentError("browser_error", `Session cap reached (${this.config.browser.maxSessions}). Close a session first.`);
     }
-    const session = await this.provider.createSession(this.config);
+    const opts = profile ? { profile, storageStatePath: this.profilePath(profile) } : undefined;
+    const session = await this.provider.createSession(this.config, opts);
     this.sessions.set(session.id, session);
-    logger.info("session created", { sessionId: session.id, live: this.sessions.size });
+    logger.info("session created", { sessionId: session.id, live: this.sessions.size, profile });
     return session;
+  }
+
+  /** Persist a session's cookies/localStorage to its bound (or given) profile. */
+  async saveProfile(sessionId: string, profile?: string): Promise<string> {
+    const session = this.get(sessionId);
+    const name = profile ?? session.profile;
+    if (!name) throw new AgentError("bad_request", `Session ${sessionId} has no profile; pass a profile name to save.`);
+    const path = this.profilePath(name);
+    await session.saveState(path);
+    logger.info("saved session profile", { sessionId, profile: name });
+    return name;
   }
 
   get(id: string): BrowserSession {
@@ -44,10 +64,10 @@ export class BrowserManager {
     return s;
   }
 
-  /** Get an existing session or create one if id is omitted. */
-  async getOrCreate(id?: string): Promise<BrowserSession> {
+  /** Get an existing session or create one (optionally bound to a profile) if id is omitted. */
+  async getOrCreate(id?: string, profile?: string): Promise<BrowserSession> {
     if (id) return this.get(id);
-    return this.createSession();
+    return this.createSession(profile);
   }
 
   async close(id: string): Promise<void> {

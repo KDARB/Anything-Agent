@@ -52,23 +52,40 @@ implement the interface, register it, and reference it by name in config.
 
 `ModelRouter` maps a **role** (`planner`, `actor`, `extractor`, `vision`,
 `cheap`) to an ordered list of model ids (`config.models.routes`), falls back to
-`config.models.fallback`, filters candidates by capability (vision/tools), and
-transparently retries the next candidate on provider error. So "use the strong
-model to plan, a cheap model to extract, a vision model to ground clicks, and
-fall back to OpenAI if Anthropic errors" is pure config.
+`config.models.fallback`, and filters candidates by capability (vision/tools)
+and an optional quality floor. Among the survivors it orders by **cost or
+quality** (`costPerMTokens` / `qualityHint`) — cost-biased for `cheap`/`extractor`,
+quality-biased otherwise — with the config order as a stable tie-break. Each
+model gets **retry with exponential backoff** on transient errors before the
+router falls back to the next candidate. `completeStructured()` forces a
+single-tool call so extraction/grounding get validated JSON.
+
+So "use the strong model to plan, the cheapest capable model to extract, a
+vision model to ground clicks, retry a blip, and fall back to OpenAI if
+Anthropic keeps erroring" is pure config.
 
 ## The agent loop
 
-`runAgentTask` (src/orchestration/agent.ts) runs a standard tool-use loop:
+`runAgentTask` (src/orchestration/agent.ts) runs a deliberative tool-use loop:
 
+0. **Plan** (root runs): a cheap planner pass produces an ordered strategy that
+   seeds the context and the trace.
 1. Send messages + tool defs to the `actor` model.
 2. Execute each requested tool against `AgentContext` (navigate, observe,
-   extract, act, solve_captcha, spawn_subagents, finish).
-3. Feed results back; repeat until `finish` or a budget cap (`RunBudget`).
+   extract, act, solve_captcha, save_profile, spawn_subagents, finish). `act`
+   returns a before/after page diff so the model gets explicit feedback.
+3. **Stuck-detection**: page "signatures" flag no-progress loops and inject a
+   re-plan nudge. **Memory compaction** summarizes old turns on long runs.
+4. Feed results back; repeat until `finish` or a budget cap (steps, wall-clock,
+   sub-agents, **tokens**) trips — budgets end the run gracefully with a result.
+
+Every run has a **runId** (threaded through logs and sub-agents), returns a full
+**transcript**, and emits per-step **progress notifications**.
 
 `spawn_subagents` recursively runs child `runAgentTask`s with bounded
-concurrency, all sharing one `RunBudget` so the whole tree stays capped. This is
-the "spin out and orchestrate sub-agents" capability.
+concurrency, all sharing one `RunBudget` so the whole tree stays capped, then a
+**synthesis** pass merges their results. This is the "spin out and orchestrate
+sub-agents" capability.
 
 ## Element model
 

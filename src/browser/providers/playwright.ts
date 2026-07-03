@@ -1,7 +1,7 @@
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { BrowserProvider, BrowserSession, PageState, PageElement, ActResult } from "../types.js";
+import type { BrowserProvider, BrowserSession, PageState, PageElement, ActResult, CreateSessionOptions } from "../types.js";
 import type { Config } from "../../config/schema.js";
 import { AgentError } from "../../util/errors.js";
 import { logger } from "../../util/logger.js";
@@ -65,19 +65,22 @@ export class PlaywrightProvider implements BrowserProvider {
     }
   }
 
-  async createSession(config: Config): Promise<BrowserSession> {
+  async createSession(config: Config, opts?: CreateSessionOptions): Promise<BrowserSession> {
     const browser = await this.getBrowser(config);
     const profile = getStealthProfile(config.browser.stealthProfile);
+    const restore = opts?.storageStatePath && existsSync(opts.storageStatePath) ? opts.storageStatePath : undefined;
     const context = await browser.newContext({
       viewport: config.browser.viewport,
       userAgent: profile.userAgent ?? config.policy.userAgent,
+      ...(restore ? { storageState: restore } : {}),
       ...profile.contextOptions,
     });
     context.setDefaultTimeout(config.browser.defaultTimeoutMs);
     context.setDefaultNavigationTimeout(config.browser.navigationTimeoutMs);
     for (const script of profile.initScripts) await context.addInitScript(script);
     const page = await context.newPage();
-    return new PlaywrightSession(`pw-${++sessionCounter}`, context, page);
+    if (restore) logger.info("restored session profile", { profile: opts?.profile });
+    return new PlaywrightSession(`pw-${++sessionCounter}`, context, page, opts?.profile);
   }
 
   async shutdown(): Promise<void> {
@@ -88,7 +91,11 @@ export class PlaywrightProvider implements BrowserProvider {
 
 export class PlaywrightSession implements BrowserSession {
   private lastActive = Date.now();
-  constructor(readonly id: string, private context: BrowserContext, private page: Page) {}
+  constructor(readonly id: string, private context: BrowserContext, private page: Page, readonly profile?: string) {}
+
+  async saveState(path: string): Promise<void> {
+    await this.context.storageState({ path });
+  }
 
   private touch() {
     this.lastActive = Date.now();
@@ -204,6 +211,16 @@ export class PlaywrightSession implements BrowserSession {
     }
   }
 
+  async challengeInfo(): Promise<import("../types.js").ChallengeInfo> {
+    const url = this.page.url();
+    try {
+      const info = (await this.page.evaluate(CHALLENGE_INFO_SCRIPT)) as { type: string; sitekey?: string };
+      return { present: info.type !== "unknown" || (await this.detectChallenge()), type: info.type, sitekey: info.sitekey, url };
+    } catch {
+      return { present: false, type: "unknown", url };
+    }
+  }
+
   async close(): Promise<void> {
     await this.context.close().catch(() => {});
   }
@@ -240,6 +257,35 @@ const COLLECT_ELEMENTS_SCRIPT = `(() => {
     if (i >= 200) break;
   }
   return { title: document.title, elements: out };
+})()`;
+
+/**
+ * Identify the challenge type and extract its sitekey. Detection + parameter
+ * discovery only (what a solver needs to know) — this does not itself defeat
+ * any challenge.
+ */
+const CHALLENGE_INFO_SCRIPT = `(() => {
+  const q = (sel) => document.querySelector(sel);
+  const attr = (el, a) => (el && el.getAttribute(a)) || undefined;
+
+  // Cloudflare Turnstile
+  let el = q('.cf-turnstile') || q('[data-sitekey][class*="turnstile"]') || q('iframe[src*="challenges.cloudflare.com"]');
+  if (el) return { type: 'turnstile', sitekey: attr(el, 'data-sitekey') };
+
+  // hCaptcha
+  el = q('.h-captcha') || q('[data-hcaptcha-sitekey]') || q('iframe[src*="hcaptcha.com"]');
+  if (el) return { type: 'hcaptcha', sitekey: attr(el, 'data-sitekey') || attr(el, 'data-hcaptcha-sitekey') };
+
+  // reCAPTCHA (v2 renders .g-recaptcha with data-sitekey; v3 loads api.js?render=KEY)
+  el = q('.g-recaptcha') || q('[data-sitekey]');
+  if (el && attr(el, 'data-sitekey')) return { type: 'recaptcha_v2', sitekey: attr(el, 'data-sitekey') };
+  const v3 = Array.from(document.querySelectorAll('script[src*="recaptcha/api.js"]'))
+    .map((s) => (s.src.match(/[?&]render=([^&]+)/) || [])[1])
+    .find((k) => k && k !== 'explicit');
+  if (v3) return { type: 'recaptcha_v3', sitekey: decodeURIComponent(v3) };
+  if (q('iframe[src*="recaptcha"]')) return { type: 'recaptcha_v2', sitekey: undefined };
+
+  return { type: 'unknown', sitekey: undefined };
 })()`;
 
 /** Heuristic captcha/challenge detection. Detection only — never a bypass. */

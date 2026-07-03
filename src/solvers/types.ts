@@ -1,9 +1,11 @@
-import type { BrowserSession } from "../browser/types.js";
+import type { BrowserSession, ChallengeInfo } from "../browser/types.js";
 
 export interface SolveInput {
   session: BrowserSession;
   /** Best-effort detected challenge kind, if known. */
   challengeType?: string;
+  /** Full challenge details (type + sitekey + url) when available. */
+  challenge?: ChallengeInfo;
   timeoutMs: number;
 }
 

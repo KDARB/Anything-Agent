@@ -72,7 +72,8 @@
     },
     "stealthProfile": "none",
     "maxSessions": 4,
-    "sessionIdleMs": 300000
+    "sessionIdleMs": 300000,
+    "profileDir": ".aa-profiles"
   },
   "strategies": {
     "scraping": "readability",
@@ -103,6 +104,7 @@
     "maxSteps": 24,
     "maxSubAgents": 6,
     "subAgentConcurrency": 3,
-    "runBudgetMs": 300000
+    "runBudgetMs": 300000,
+    "maxTokens": 0
   }
 }

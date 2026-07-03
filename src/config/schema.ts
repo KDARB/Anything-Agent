@@ -68,6 +68,13 @@ export const BrowserConfigSchema = z.object({
   maxSessions: z.number().int().positive().default(4),
   /** Idle session GC after this many ms. */
   sessionIdleMs: z.number().int().positive().default(300_000),
+  /**
+   * Directory where named session profiles (cookies/localStorage via
+   * Playwright storageState) are saved. Reusing a warmed, authenticated
+   * profile is the single biggest lever for avoiding repeated login challenges
+   * (captchas) on production sites.
+   */
+  profileDir: z.string().default(".aa-profiles"),
 });
 export type BrowserConfig = z.infer<typeof BrowserConfigSchema>;
 
@@ -127,6 +134,8 @@ export const OrchestrationConfigSchema = z.object({
   subAgentConcurrency: z.number().int().positive().default(3),
   /** Wall-clock budget for a whole run. */
   runBudgetMs: z.number().int().positive().default(300_000),
+  /** Total model token budget (input+output) for a run. 0 = unlimited. */
+  maxTokens: z.number().int().nonnegative().default(0),
 });
 export type OrchestrationConfig = z.infer<typeof OrchestrationConfigSchema>;
 

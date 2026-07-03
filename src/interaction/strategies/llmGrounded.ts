@@ -2,11 +2,23 @@ import type { InteractionStrategy, ResolveInput, ResolveResult } from "../types.
 import type { ContentPart } from "../../models/types.js";
 import { AgentError } from "../../util/errors.js";
 
+const RESOLVE_SCHEMA = {
+  type: "object",
+  properties: {
+    ref: { type: ["string", "null"], description: 'The chosen element ref (e.g. "e5"), or null if none fits.' },
+    confidence: { type: "number", minimum: 0, maximum: 1 },
+    rationale: { type: "string" },
+  },
+  required: ["ref", "confidence"],
+  additionalProperties: false,
+} as const;
+
 /**
  * Model-grounded element resolution. Presents the compact element list (and a
  * screenshot when available, for vision models) to the `actor`/`vision` model
- * and asks it to pick the best ref for the intent. Flexible where DOM matching
- * fails (icon-only buttons, ambiguous labels, non-obvious controls).
+ * and asks it — via a forced structured tool call — to pick the best ref for
+ * the intent. Flexible where DOM matching fails (icon-only buttons, ambiguous
+ * labels, non-obvious controls).
  */
 export class LlmGroundedInteractionStrategy implements InteractionStrategy {
   readonly name = "vision";
@@ -21,38 +33,26 @@ export class LlmGroundedInteractionStrategy implements InteractionStrategy {
       .join("\n");
 
     const userContent: ContentPart[] = [
-      { type: "text", text: `Intent: ${target}\n\nElements on the page:\n${elementList}\n\nRespond with ONLY JSON: {"ref": "eN"|null, "confidence": 0..1, "rationale": "..."}.` },
+      { type: "text", text: `Intent: ${target}\n\nElements on the page:\n${elementList}\n\nChoose the single best element ref for the intent (or null).` },
     ];
     if (screenshot) userContent.unshift({ type: "image", mimeType: "image/png", dataBase64: screenshot });
 
-    const res = await router.complete(
-      { role: screenshot ? "vision" : "actor", needsVision: !!screenshot, needsTools: false },
+    const { data } = await router.completeStructured<{ ref: string | null; confidence: number; rationale?: string }>(
+      { role: screenshot ? "vision" : "actor", needsVision: !!screenshot },
       {
-        toolChoice: "none",
+        toolName: "choose_element",
         temperature: 0,
+        schema: RESOLVE_SCHEMA as unknown as Record<string, unknown>,
         messages: [
-          { role: "system", content: "You select the single best UI element to satisfy an intent. Only choose from the given refs. Output strict JSON." },
+          { role: "system", content: "You select the single best UI element to satisfy an intent. Only choose from the given refs." },
           { role: "user", content: userContent },
         ],
       },
     );
 
-    const parsed = parse(res.text);
-    if (!parsed || (parsed.ref !== null && !state.elements.some((e) => e.ref === parsed.ref))) {
-      return { ref: null, confidence: 0, rationale: "model returned no valid ref" };
+    if (data.ref !== null && !state.elements.some((e) => e.ref === data.ref)) {
+      return { ref: null, confidence: 0, rationale: "model returned an unknown ref" };
     }
-    return parsed;
-  }
-}
-
-function parse(text: string): ResolveResult | undefined {
-  const t = text.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
-  const match = t.match(/\{[\s\S]*\}/);
-  if (!match) return undefined;
-  try {
-    const o = JSON.parse(match[0]) as { ref?: string | null; confidence?: number; rationale?: string };
-    return { ref: o.ref ?? null, confidence: typeof o.confidence === "number" ? o.confidence : 0.5, rationale: o.rationale };
-  } catch {
-    return undefined;
+    return { ref: data.ref, confidence: typeof data.confidence === "number" ? data.confidence : 0.5, rationale: data.rationale };
   }
 }

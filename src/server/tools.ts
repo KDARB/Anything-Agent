@@ -43,14 +43,37 @@ export function registerTools(server: McpServer, ctx: AgentContext): void {
         goal: z.string().describe("What to accomplish, in natural language."),
         url: z.string().optional().describe("Optional starting URL."),
         sessionId: z.string().optional().describe("Reuse an existing browser session."),
+        profile: z.string().optional().describe("Named session profile to open with (restores saved auth/cookies; reduces login challenges)."),
         guidance: z.string().optional().describe("Extra constraints/hints for the agent."),
         authorized: z.boolean().optional().describe("Assert you are authorized for sensitive actions (login autofill, captcha) on the target."),
       },
     },
-    async (args) => {
+    async (args, extra) => {
       try {
-        const result = await runAgentTask(ctx, args);
-        return ok({ success: result.success, summary: result.summary, data: result.data, sessionId: result.sessionId, steps: result.steps, budget: result.budget });
+        // Stream per-step progress to clients that requested it (MCP progress token).
+        const progressToken = (extra as { _meta?: { progressToken?: string | number } })?._meta?.progressToken;
+        const send = (extra as { sendNotification?: (n: unknown) => Promise<void> })?.sendNotification;
+        const onStep =
+          progressToken !== undefined && send
+            ? async (e: { step: number; kind: string; text: string }) => {
+                await send({
+                  method: "notifications/progress",
+                  params: { progressToken, progress: e.step, total: ctx.config.orchestration.maxSteps, message: `${e.kind}: ${e.text.slice(0, 160)}` },
+                }).catch(() => {});
+              }
+            : undefined;
+
+        const result = await runAgentTask(ctx, { ...args, onStep });
+        return ok({
+          success: result.success,
+          summary: result.summary,
+          data: result.data,
+          sessionId: result.sessionId,
+          runId: result.runId,
+          steps: result.steps,
+          budget: result.budget,
+          transcript: result.transcript,
+        });
       } catch (e) {
         return fail(e);
       }
@@ -65,14 +88,33 @@ export function registerTools(server: McpServer, ctx: AgentContext): void {
       inputSchema: {
         url: z.string(),
         sessionId: z.string().optional(),
+        profile: z.string().optional().describe("Named session profile: restores saved cookies/localStorage on open (fewer login challenges). Save with session_save_profile."),
       },
     },
-    async ({ url, sessionId }) => {
+    async ({ url, sessionId, profile }) => {
       try {
         await ctx.policy.checkNavigation(url);
-        const session = await ctx.browser.getOrCreate(sessionId);
+        const session = await ctx.browser.getOrCreate(sessionId, profile);
         const state = await session.goto(url);
-        return ok({ sessionId: session.id, ...state, elements: state.elements });
+        return ok({ sessionId: session.id, profile: session.profile, ...state, elements: state.elements });
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    "session_save_profile",
+    {
+      title: "Save session profile",
+      description:
+        "Persist a session's cookies/localStorage to a named profile so future runs reuse the authenticated, warmed session — the most effective way to avoid repeated login captchas on production sites. Log in once, then save.",
+      inputSchema: { sessionId: z.string(), profile: z.string().optional().describe("Profile name; defaults to the session's bound profile.") },
+    },
+    async ({ sessionId, profile }) => {
+      try {
+        const saved = await ctx.browser.saveProfile(sessionId, profile);
+        return ok({ saved });
       } catch (e) {
         return fail(e);
       }
