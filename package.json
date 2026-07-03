@@ -1,0 +1,42 @@
+{
+  "name": "anything-agent",
+  "version": "0.1.0",
+  "description": "A pluggable, MCP-native agent for agentic web browsing, scraping, and interaction with intelligent multi-model orchestration.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "anything-agent": "./dist/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "start:http": "tsx src/index.ts --transport http",
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:ai": "tsx tests/ai/runner.ts",
+    "lint": "tsc --noEmit",
+    "capabilities": "tsx scripts/print-capabilities.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.32.1",
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "@mozilla/readability": "^0.5.0",
+    "jsdom": "^25.0.1",
+    "openai": "^4.77.0",
+    "playwright": "^1.49.1",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^21.1.7",
+    "@types/node": "^22.10.5",
+    "tsup": "^8.3.5",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

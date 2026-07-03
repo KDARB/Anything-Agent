@@ -1,0 +1,110 @@
+{
+  "models": {
+    "registry": [
+      {
+        "id": "claude-strong",
+        "provider": "anthropic",
+        "model": "claude-sonnet-5",
+        "apiKeyEnv": "ANTHROPIC_API_KEY",
+        "supportsVision": true,
+        "supportsTools": true,
+        "costPerMTokens": 3,
+        "qualityHint": 9,
+        "maxOutputTokens": 4096
+      },
+      {
+        "id": "claude-fast",
+        "provider": "anthropic",
+        "model": "claude-haiku-4-5-20251001",
+        "apiKeyEnv": "ANTHROPIC_API_KEY",
+        "supportsVision": true,
+        "supportsTools": true,
+        "costPerMTokens": 0.8,
+        "qualityHint": 6,
+        "maxOutputTokens": 4096
+      },
+      {
+        "id": "gpt",
+        "provider": "openai",
+        "model": "gpt-4o",
+        "apiKeyEnv": "OPENAI_API_KEY",
+        "supportsVision": true,
+        "supportsTools": true,
+        "costPerMTokens": 2.5,
+        "qualityHint": 8,
+        "maxOutputTokens": 4096
+      }
+    ],
+    "routes": {
+      "planner": [
+        "claude-strong",
+        "gpt"
+      ],
+      "actor": [
+        "claude-strong",
+        "claude-fast"
+      ],
+      "extractor": [
+        "claude-fast",
+        "gpt"
+      ],
+      "vision": [
+        "claude-strong",
+        "gpt"
+      ],
+      "cheap": [
+        "claude-fast"
+      ]
+    },
+    "fallback": [
+      "claude-fast",
+      "gpt"
+    ]
+  },
+  "browser": {
+    "provider": "playwright",
+    "headless": true,
+    "defaultTimeoutMs": 30000,
+    "navigationTimeoutMs": 45000,
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "stealthProfile": "none",
+    "maxSessions": 4,
+    "sessionIdleMs": 300000,
+    "profileDir": ".aa-profiles"
+  },
+  "strategies": {
+    "scraping": "readability",
+    "interaction": "dom"
+  },
+  "secrets": {
+    "providers": [
+      "onepassword",
+      "env"
+    ],
+    "allowAutofill": false
+  },
+  "solvers": {
+    "providers": [
+      "manual"
+    ],
+    "timeoutMs": 120000
+  },
+  "policy": {
+    "respectRobotsTxt": true,
+    "perHostRpm": 30,
+    "allowHosts": [],
+    "denyHosts": [],
+    "requireAuthorizationFlag": true,
+    "userAgent": "AnythingAgent/0.1 (+https://github.com/kdarb/anything-agent)"
+  },
+  "orchestration": {
+    "maxSteps": 24,
+    "maxSubAgents": 6,
+    "subAgentConcurrency": 3,
+    "runBudgetMs": 300000,
+    "maxTokens": 0
+  }
+}
