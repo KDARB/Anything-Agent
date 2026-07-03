@@ -5,6 +5,17 @@ have the right to automate the target**: your own sites and accounts, QA and
 testing, accessibility, authorized penetration tests, research within a site's
 terms, and personal task automation. Please keep it there.
 
+## Primary intended use: first-party platform review
+
+The main use case (see [`CLAUDE.md`](../CLAUDE.md)) is **automated review/QA of
+the owner's own platforms** — logging into the owner's own accounts and clearing
+challenges the owner's own sites present, to test flows end-to-end. In that
+context, credential autofill and captcha handling are **supported, first-class
+features**, kept authorized by scoping `policy.allowHosts` to the owner's
+domains and asserting `authorized: true`. The guidance below is about keeping
+the tool pointed at targets you're authorized to test — not about discouraging
+these features on your own properties.
+
 ## What the project deliberately does and doesn't ship
 
 The original ask included "solve any captcha," "full access to all websites,"
