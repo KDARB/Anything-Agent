@@ -1,0 +1,12 @@
+name = "anything-agent-browser"
+main = "worker.js"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Cloudflare Browser Rendering binding. Requires the Browser Rendering product
+# to be enabled on your account/plan.
+browser = { binding = "BROWSER" }
+
+# Optional: protect the endpoint with a shared secret.
+# [vars]
+# GATEWAY_TOKEN = "set-me-via-secret"

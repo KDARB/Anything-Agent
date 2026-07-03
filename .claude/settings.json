@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ ! -d node_modules ]; then npm install; fi; if [ ! -e /opt/pw-browsers ] && [ -z \"$ANYTHING_AGENT_CHROME_PATH\" ]; then npx playwright install chromium || true; fi",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "//": "Add this block to your Claude Desktop config (Settings → Developer → Edit Config), or any MCP client. Adjust the cwd path and env keys.",
+  "mcpServers": {
+    "anything-agent": {
+      "command": "npx",
+      "args": ["tsx", "src/index.ts"],
+      "cwd": "/absolute/path/to/anything-agent",
+      "env": {
+        "ANTHROPIC_API_KEY": "sk-ant-...",
+        "ANYTHING_AGENT_CONFIG": "/absolute/path/to/anything-agent/anything-agent.config.json",
+        "PLAYWRIGHT_BROWSERS_PATH": "0"
+      }
+    }
+  }
+}
